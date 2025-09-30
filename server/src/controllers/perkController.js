@@ -67,11 +67,40 @@ export async function createPerk(req, res, next) {
     next(err);
   }
 }
-// TODO
 // Update an existing perk by ID and validate only the fields that are being updated 
 export async function updatePerk(req, res, next) {
-  
+  try {
+    // make all fields optional for partial updates; require at least 1 key
+    const updateSchema = perkSchema
+      .fork(['title', 'description', 'category', 'discountPercent', 'merchant'], s => s.optional())
+      .min(1);
+
+    const { value, error } = updateSchema.validate(req.body, {
+      abortEarly: false,
+      stripUnknown: true
+    });
+    if (error) {
+      return res.status(400).json({ message: 'Validation failed', details: error.details.map(d => d.message) });
+    }
+
+    const doc = await Perk.findByIdAndUpdate(
+      req.params.id,
+      { $set: value },
+      {
+        new: true,           // return the updated doc
+        runValidators: true, // apply Mongoose validators on update
+        context: 'query'
+      }
+    );
+
+    if (!doc) return res.status(404).json({ message: 'Perk not found' });
+    res.json({ perk: doc });
+  } catch (err) {
+    if (err.code === 11000) return res.status(409).json({ message: 'Duplicate perk for this merchant' });
+    next(err);
+  }
 }
+
 
 
 // Delete a perk by ID
